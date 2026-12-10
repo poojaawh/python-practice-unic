@@ -234,6 +234,24 @@ header {
   border-bottom: 1px solid #3e3e42;
 }
 
+.editor-actions { display: flex; align-items: center; gap: 8px; }
+
+.btn-run-py {
+  background: #16a34a;
+  color: white;
+  border: 1px solid #22c55e;
+  padding: 4px 12px;
+  border-radius: 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.btn-run-py:hover { background: #15803d; }
+.btn-run-py:disabled { background: #4b5563; border-color: #6b7280; cursor: wait; }
+
 .btn-small {
   background: #3e3e42;
   color: #e5e7eb;
@@ -245,7 +263,7 @@ header {
 }
 .btn-small:hover { background: #4e4e52; }
 
-.code-container { display: flex; flex: 1; overflow: hidden; }
+.code-container { display: flex; flex: 1; overflow: hidden; min-height: 140px; }
 .line-numbers {
   width: 48px;
   background: var(--editor-gutter);
@@ -274,6 +292,54 @@ textarea.code-editor {
   tab-size: 4;
   white-space: pre;
   overflow: auto;
+}
+
+/* Python Output Console */
+.python-console {
+  height: 185px;
+  background: #111827;
+  border-top: 2px solid #374151;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.console-header {
+  background: #1f2937;
+  color: #9ca3af;
+  padding: 5px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #374151;
+}
+
+.btn-console-clear {
+  background: transparent;
+  border: 1px solid #4b5563;
+  color: #d1d5db;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.btn-console-clear:hover { background: #374151; }
+
+.console-output {
+  flex: 1;
+  padding: 10px 14px;
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #34d399;
+  overflow-y: auto;
+  white-space: pre-wrap;
+}
+
+.console-output.error {
+  color: #f87171;
 }
 
 /* MCQ Options */

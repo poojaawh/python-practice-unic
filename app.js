@@ -12,11 +12,42 @@ let pendingResumeData = null;
 const editor = document.getElementById("codeEditor");
 const lineNumbers = document.getElementById("lineNumbers");
 
+const FALLBACK_TESTS = [
+  {
+    id: "grade7_python_lists",
+    label: "Grade 7 Python — Lists Worksheet (10 Questions)",
+    file: "questions_grade7_python_lists.js"
+  },
+  {
+    id: "icse_2024_t24_861",
+    label: "ICSE 2024 Computer Applications (T24 861 — Full Paper)",
+    file: "questions_icse_2024.js"
+  },
+  {
+    id: "apcsa_frqs",
+    label: "AP CSA — ArrayList & Object Pairing FRQs (10 Questions)",
+    file: "questions_apcsa_frqs.js"
+  },
+  {
+    id: "grade7_basics",
+    label: "Grade 7 — Class Design, Types & Methods (6 Questions)",
+    file: "questions_grade7.js"
+  }
+];
+
+function getTestCatalog() {
+  if (typeof AVAILABLE_TESTS !== "undefined" && Array.isArray(AVAILABLE_TESTS) && AVAILABLE_TESTS.length > 0) {
+    return AVAILABLE_TESTS;
+  }
+  return FALLBACK_TESTS;
+}
+
 function initApp() {
+  const catalog = getTestCatalog();
   const selector = document.getElementById("testSelector");
   selector.innerHTML = "";
 
-  AVAILABLE_TESTS.forEach((test) => {
+  catalog.forEach((test) => {
     const opt = document.createElement("option");
     opt.value = test.file;
     opt.textContent = test.label;
@@ -25,15 +56,15 @@ function initApp() {
 
   const urlParams = new URLSearchParams(window.location.search);
   const requestedTest = urlParams.get("test");
-  const initialFile = AVAILABLE_TESTS.some(t => t.file === requestedTest)
+  const initialFile = catalog.some(t => t.file === requestedTest)
     ? requestedTest
-    : AVAILABLE_TESTS[0].file;
+    : catalog[0].file;
 
   selector.value = initialFile;
-  switchTestSet(initialFile);
+  switchTestSet(initialFile, true);
 }
 
-function switchTestSet(scriptFile) {
+function switchTestSet(scriptFile, allowLegacyFallback = false) {
   currentTestFile = scriptFile;
 
   const oldScript = document.getElementById("dynamicQuestionScript");
@@ -46,21 +77,31 @@ function switchTestSet(scriptFile) {
   script.id = "dynamicQuestionScript";
   script.src = scriptFile;
   script.onload = () => {
-    EXAM_CONFIG = window.EXAM_CONFIG;
+    if (!window.QUESTIONS || !Array.isArray(window.QUESTIONS)) {
+      document.getElementById("questionContent").innerHTML =
+        `<h2 style="color:#b91c1c;">Syntax or Format Error in ${escapeHtml(scriptFile)}</h2>
+         <p>The file <strong>${escapeHtml(scriptFile)}</strong> loaded, but <code>window.QUESTIONS</code> was not found.</p>`;
+      return;
+    }
+    EXAM_CONFIG = window.EXAM_CONFIG || { title: "Assessment Practice", durationMinutes: 45 };
     QUESTIONS = window.QUESTIONS;
     setupLoadedExam();
   };
   script.onerror = () => {
+    if (allowLegacyFallback && scriptFile !== "questions.js") {
+      switchTestSet("questions.js", false);
+      return;
+    }
     document.getElementById("questionContent").innerHTML =
-      `<h2 style="color:#b91c1c;">Could not load ${scriptFile}</h2>
-       <p>Make sure <strong>${scriptFile}</strong> is uploaded in the exact same folder as <code>index.html</code>.</p>`;
+      `<h2 style="color:#b91c1c;">Question File Not Found: ${escapeHtml(scriptFile)}</h2>
+       <p>Make sure <strong>${escapeHtml(scriptFile)}</strong> is uploaded in the exact same GitHub folder as <code>index.html</code>.</p>`;
   };
   document.body.appendChild(script);
 }
 
 function setupLoadedExam() {
-  document.getElementById("examBadge").textContent = EXAM_CONFIG.badgeText || "JAVA PRACTICE";
-  document.title = EXAM_CONFIG.title || "Java Assessment";
+  document.getElementById("examBadge").textContent = EXAM_CONFIG.badgeText || "PRACTICE";
+  document.title = EXAM_CONFIG.title || "Assessment";
 
   answers = {};
   flagged = {};
@@ -114,10 +155,14 @@ function loadQuestion(index) {
     flagBtn.textContent = "⚑ Mark for Review";
   }
 
+  const runPyBtn = document.getElementById("runPythonBtn");
+  const pyConsole = document.getElementById("pythonConsole");
+
   if (q.type === "mcq") {
     document.getElementById("editorHeaderTitle").textContent = "Select One Answer";
     document.getElementById("codeActions").style.display = "none";
     document.getElementById("codeContainer").style.display = "none";
+    pyConsole.style.display = "none";
     const mcqBox = document.getElementById("mcqContainer");
     mcqBox.style.display = "flex";
     mcqBox.innerHTML = "";
@@ -136,10 +181,22 @@ function loadQuestion(index) {
       mcqBox.appendChild(div);
     });
   } else {
-    document.getElementById("editorHeaderTitle").textContent = q.fileName || "Solution.java";
+    const fileName = q.fileName || "Solution.java";
+    const isPython = fileName.toLowerCase().endsWith(".py") || q.language === "python";
+
+    document.getElementById("editorHeaderTitle").textContent = fileName;
     document.getElementById("codeActions").style.display = "flex";
     document.getElementById("mcqContainer").style.display = "none";
     document.getElementById("codeContainer").style.display = "flex";
+
+    if (isPython) {
+      runPyBtn.style.display = "flex";
+      pyConsole.style.display = "flex";
+      clearPythonConsole();
+    } else {
+      runPyBtn.style.display = "none";
+      pyConsole.style.display = "none";
+    }
 
     editor.value = answers[q.id] !== undefined ? answers[q.id] : (q.starterCode || "");
     updateLineNumbers();
@@ -192,6 +249,7 @@ function resetStarterCode() {
     updateLineNumbers();
     saveState();
     renderPills();
+    clearPythonConsole();
   }
 }
 
@@ -252,7 +310,83 @@ function toggleTimer() {
 }
 
 function getSheetUrl() {
-  return EXAM_CONFIG.googleSheetWebAppUrl || (typeof GLOBAL_GOOGLE_SHEET_URL !== "undefined" ? GLOBAL_GOOGLE_SHEET_URL : "");
+  return EXAM_CONFIG.googleSheetWebAppUrl
+    || (typeof GLOBAL_GOOGLE_SHEET_URL !== "undefined" ? GLOBAL_GOOGLE_SHEET_URL : "https://script.google.com/macros/s/AKfycbxG-jULp4DHSwdXGwrbuBR8XAvpzBkqIGXI2ZymjzsUYmTijS72CHNO6fP8o87Hj_f85w/exec");
+}
+
+// =========================================================================
+// IN-BROWSER PYTHON EXECUTION (SKULPT)
+// =========================================================================
+function clearPythonConsole() {
+  const outEl = document.getElementById("pythonOutput");
+  if (outEl) {
+    outEl.className = "console-output";
+    outEl.textContent = 'Click "▶ Run Python" to test your program...';
+  }
+}
+
+function builtinPythonRead(x) {
+  if (Sk.builtinFiles === undefined || Sk.builtinFiles["files"][x] === undefined) {
+    throw "File not found: '" + x + "'";
+  }
+  return Sk.builtinFiles["files"][x];
+}
+
+function runPythonCode() {
+  const code = editor.value;
+  const outEl = document.getElementById("pythonOutput");
+  const runBtn = document.getElementById("runPythonBtn");
+
+  if (typeof Sk === "undefined") {
+    outEl.className = "console-output error";
+    outEl.textContent = "Python runner is still loading or blocked offline. Check your internet connection and refresh.";
+    return;
+  }
+
+  outEl.className = "console-output";
+  outEl.textContent = "";
+  runBtn.disabled = true;
+  runBtn.textContent = "Running...";
+
+  let hasOutput = false;
+
+  Sk.configure({
+    output: function(text) {
+      hasOutput = true;
+      outEl.textContent += text;
+      outEl.scrollTop = outEl.scrollHeight;
+    },
+    read: builtinPythonRead,
+    inputfun: function(promptText) {
+      const userVal = window.prompt(promptText || "Enter input:");
+      if (userVal === null) {
+        throw new Error("Execution cancelled by user at input() prompt.");
+      }
+      hasOutput = true;
+      outEl.textContent += (promptText || "") + userVal + "\n";
+      return userVal;
+    },
+    inputfunTakesPrompt: true,
+    execLimit: 5000 // 5-second safety limit against infinite loops
+  });
+
+  Sk.misceval.asyncToPromise(function() {
+    return Sk.importMainWithBody("<stdin>", false, code, true);
+  }).then(
+    function() {
+      if (!hasOutput) {
+        outEl.textContent = "(Program finished with no printed output.)";
+      }
+      runBtn.disabled = false;
+      runBtn.textContent = "▶ Run Python";
+    },
+    function(err) {
+      outEl.className = "console-output error";
+      outEl.textContent += (outEl.textContent ? "\n" : "") + err.toString();
+      runBtn.disabled = false;
+      runBtn.textContent = "▶ Run Python";
+    }
+  );
 }
 
 // =========================================================================
@@ -304,7 +438,7 @@ async function saveProgressToCloud() {
     return;
   }
   if (!sheetUrl) {
-    alert("Google Sheet Web App URL is not configured in tests-catalog.js.");
+    alert("Google Sheet Web App URL is not configured.");
     return;
   }
 
@@ -363,7 +497,7 @@ async function resumeProgressFromCloud() {
     return;
   }
   if (!sheetUrl) {
-    alert("Google Sheet Web App URL is not configured in tests-catalog.js.");
+    alert("Google Sheet Web App URL is not configured.");
     return;
   }
 
@@ -379,8 +513,9 @@ async function resumeProgressFromCloud() {
 
     if (result.status === "found" && result.data) {
       pendingResumeData = result.data;
+      const catalog = getTestCatalog();
       const selector = document.getElementById("testSelector");
-      if (result.data.testFile && AVAILABLE_TESTS.some(t => t.file === result.data.testFile)) {
+      if (result.data.testFile && catalog.some(t => t.file === result.data.testFile)) {
         selector.value = result.data.testFile;
         switchTestSet(result.data.testFile);
       } else {
@@ -444,7 +579,7 @@ async function exportSubmission() {
           timestamp: date,
           examTitle: EXAM_CONFIG.title,
           studentName: name,
-          mcqScore: mcqQuestionCount > 0 ? `${mcqEarned} / ${mcqTotal}` : "N/A (FRQ Only)",
+          mcqScore: mcqQuestionCount > 0 ? `${mcqEarned} / ${mcqTotal}` : "N/A (Coding Only)",
           mcqCorrect: mcqQuestionCount > 0 ? `${mcqCorrectCount} / ${mcqQuestionCount}` : "N/A",
           fullSubmission: plainTextSummary
         })
